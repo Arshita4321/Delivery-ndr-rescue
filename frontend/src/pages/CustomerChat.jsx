@@ -167,13 +167,17 @@ export default function CustomerChat({ initialAwb }) {
           <input
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            disabled={!convId || loading}
-            placeholder="Type in English, Hinglish, Hindi, or Tamil (or STOP)..."
-            className="flex-1 px-3.5 py-2 rounded-full bg-white text-sm border border-slate-200 focus:outline-none"
+            disabled={!convId || loading || state === 'OPTED_OUT'}
+            placeholder={
+              state === 'OPTED_OUT'
+                ? 'You have opted out of messages for this order.'
+                : 'Type in English, Hinglish, Hindi, or Tamil (or STOP)...'
+            }
+            className="flex-1 px-3.5 py-2 rounded-full bg-white text-sm border border-slate-200 focus:outline-none disabled:bg-slate-100"
           />
           <button
             type="submit"
-            disabled={!convId || !input.trim() || loading}
+            disabled={!convId || !input.trim() || loading || state === 'OPTED_OUT'}
             className="w-10 h-10 rounded-full bg-[#075e54] text-white flex items-center justify-center disabled:opacity-50 cursor-pointer"
           >
             <Send className="w-4 h-4" />

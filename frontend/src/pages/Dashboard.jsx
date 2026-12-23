@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { RefreshCw, MessageSquare, UserCheck, AlertTriangle, CheckCircle2, IndianRupee, Clock } from 'lucide-react';
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from 'recharts';
 import { fetchMetrics, fetchShipments, triggerSync } from '../services/api';
 import { StatusBadge, formatReason, formatTime } from '../components/StatusBadge';
 
@@ -23,35 +23,42 @@ export default function Dashboard({ onOpenConversation, onOpenChat }) {
   const [metrics, setMetrics] = useState(null);
   const [shipments, setShipments] = useState([]);
   const [filters, setFilters] = useState({ reason_code: '', state: '', language: '', brand: '', date: '', search: '' });
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [syncing, setSyncing] = useState(false);
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState(null);
 
-  const load = async (activeFilters = filters) => {
+  useEffect(() => {
+    const id = setTimeout(() => setDebouncedSearch(filters.search), 250);
+    return () => clearTimeout(id);
+  }, [filters.search]);
+
+  const load = async (activeFilters = { ...filters, search: debouncedSearch }) => {
     try {
       const clean = Object.fromEntries(Object.entries(activeFilters).filter(([, v]) => v));
       const [m, s] = await Promise.all([fetchMetrics(), fetchShipments(clean)]);
       setMetrics(m);
       setShipments(s.data || []);
     } catch (err) {
-      setNotice(err.response?.data?.detail || 'Could not reach backend API.');
+      setNotice({ type: 'error', text: err.response?.data?.detail || 'Could not reach backend API.' });
     }
   };
 
   useEffect(() => {
-    load(filters);
-    const id = setInterval(() => load(filters), 10000);
+    const effective = { ...filters, search: debouncedSearch };
+    load(effective);
+    const id = setInterval(() => load(effective), 10000);
     return () => clearInterval(id);
-  }, [filters]);
+  }, [filters.reason_code, filters.state, filters.language, filters.brand, filters.date, debouncedSearch]);
 
   const handleSync = async () => {
     setSyncing(true);
-    setNotice('');
+    setNotice(null);
     try {
       const res = await triggerSync({ max_pages: 1, per_page: 20 });
-      setNotice(`Synced ${res.ingested} new NDR event(s) from TMS.`);
-      await load(filters);
+      setNotice({ type: 'info', text: `Synced ${res.ingested} new NDR event(s) from TMS.` });
+      await load({ ...filters, search: debouncedSearch });
     } catch (err) {
-      setNotice(err.response?.data?.detail || 'TMS sync failed (check TMS_API_KEY in .env).');
+      setNotice({ type: 'error', text: err.response?.data?.detail || 'TMS sync failed (check TMS_API_KEY in .env).' });
     } finally {
       setSyncing(false);
     }
@@ -82,7 +89,15 @@ export default function Dashboard({ onOpenConversation, onOpenChat }) {
       </div>
 
       {notice && (
-        <div className="text-sm px-3.5 py-2 rounded-lg bg-sky-50 border border-sky-200 text-sky-900">{notice}</div>
+        <div
+          className={`text-sm px-3.5 py-2 rounded-lg border ${
+            notice.type === 'error'
+              ? 'bg-rose-50 border-rose-200 text-rose-900'
+              : 'bg-sky-50 border-sky-200 text-sky-900'
+          }`}
+        >
+          {notice.text}
+        </div>
       )}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -96,14 +111,18 @@ export default function Dashboard({ onOpenConversation, onOpenChat }) {
         <div className="lg:col-span-2 bg-white rounded-xl border border-slate-200 p-4">
           <div className="text-sm font-medium text-slate-800 mb-3">NDR Volume by Failure Reason</div>
           <div className="h-52">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={reasonData}>
-                <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-                <Tooltip />
-                <Bar dataKey="value" fill="#0f172a" radius={[6, 6, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+            {reasonData.length ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={reasonData}>
+                  <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                  <Tooltip />
+                  <Bar dataKey="value" fill="#0f172a" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="h-full flex items-center justify-center text-sm text-slate-400">No NDR events yet</div>
+            )}
           </div>
         </div>
 
@@ -119,11 +138,20 @@ export default function Dashboard({ onOpenConversation, onOpenChat }) {
             {langData.length ? (
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
-                  <Pie data={langData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={72} label>
+                  <Pie
+                    data={langData}
+                    dataKey="value"
+                    nameKey="name"
+                    cx="50%"
+                    cy="50%"
+                    outerRadius={66}
+                    label={({ name, value }) => `${name}: ${value}`}
+                  >
                     {langData.map((_, i) => (
                       <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />
                     ))}
                   </Pie>
+                  <Legend />
                   <Tooltip />
                 </PieChart>
               </ResponsiveContainer>
@@ -137,13 +165,19 @@ export default function Dashboard({ onOpenConversation, onOpenChat }) {
       <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
         <div className="p-4 border-b border-slate-200 flex flex-wrap gap-2 items-center">
           <input
+            id="filter-search"
+            name="search"
+            aria-label="Search AWB or customer"
             type="text"
             placeholder="Search AWB or customer..."
             value={filters.search}
             onChange={(e) => setFilters({ ...filters, search: e.target.value })}
-            className="px-3 py-1.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-400"
+            className="w-56 px-3 py-1.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-400"
           />
           <select
+            id="filter-reason"
+            name="reason_code"
+            aria-label="Filter by failure reason"
             value={filters.reason_code}
             onChange={(e) => setFilters({ ...filters, reason_code: e.target.value })}
             className="px-2.5 py-1.5 text-sm border border-slate-300 rounded-lg bg-white"
@@ -156,6 +190,9 @@ export default function Dashboard({ onOpenConversation, onOpenChat }) {
             <option value="COD_NOT_READY">COD not ready</option>
           </select>
           <select
+            id="filter-state"
+            name="state"
+            aria-label="Filter by shipment state"
             value={filters.state}
             onChange={(e) => setFilters({ ...filters, state: e.target.value })}
             className="px-2.5 py-1.5 text-sm border border-slate-300 rounded-lg bg-white"
@@ -171,6 +208,9 @@ export default function Dashboard({ onOpenConversation, onOpenChat }) {
             <option value="CLOSED">Closed</option>
           </select>
           <select
+            id="filter-language"
+            name="language"
+            aria-label="Filter by language"
             value={filters.language}
             onChange={(e) => setFilters({ ...filters, language: e.target.value })}
             className="px-2.5 py-1.5 text-sm border border-slate-300 rounded-lg bg-white"
@@ -182,6 +222,9 @@ export default function Dashboard({ onOpenConversation, onOpenChat }) {
             <option value="ta">Tamil</option>
           </select>
           <select
+            id="filter-brand"
+            name="brand"
+            aria-label="Filter by brand"
             value={filters.brand}
             onChange={(e) => setFilters({ ...filters, brand: e.target.value })}
             className="px-2.5 py-1.5 text-sm border border-slate-300 rounded-lg bg-white"
@@ -192,6 +235,9 @@ export default function Dashboard({ onOpenConversation, onOpenChat }) {
             ))}
           </select>
           <input
+            id="filter-date"
+            name="date"
+            aria-label="Filter by date"
             type="date"
             value={filters.date}
             onChange={(e) => setFilters({ ...filters, date: e.target.value })}

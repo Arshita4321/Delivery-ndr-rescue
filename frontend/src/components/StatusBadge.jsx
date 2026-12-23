@@ -21,7 +21,9 @@ export function StatusBadge({ state }) {
 
 export function formatTime(iso) {
   if (!iso) return '—';
-  const d = new Date(iso);
+  // SQLite drops the trailing Z on UTC timestamps; treat offset-less strings as UTC.
+  const normalized = /(?:Z|[+-]\d{2}:\d{2})$/.test(iso) ? iso : `${iso}Z`;
+  const d = new Date(normalized);
   return Number.isNaN(d.getTime())
     ? '—'
     : d.toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
