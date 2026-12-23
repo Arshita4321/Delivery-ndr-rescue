@@ -40,7 +40,13 @@ def _make_mock_tms() -> TMSClient:
             return httpx.Response(200, json={"awb": awb, "status": "NDR", "payment_mode": "COD", "opted_out": False, "timeline": []})
         return httpx.Response(404)
 
-    return TMSClient("https://eval.local", api_key="eval", max_retries=1, transport=httpx.MockTransport(handler))
+    return TMSClient(
+        "https://eval.local",
+        api_key="eval",
+        rate_limit_per_min=10000,
+        max_retries=1,
+        transport=httpx.MockTransport(handler),
+    )
 
 
 async def run_eval(dataset_path: Path) -> dict:
@@ -55,7 +61,7 @@ async def run_eval(dataset_path: Path) -> dict:
     )
 
     with tempfile.TemporaryDirectory() as tmpdir:
-        _, sf = init_db(f"sqlite:///{Path(tmpdir) / 'eval.db'}")
+        engine, sf = init_db(f"sqlite:///{Path(tmpdir) / 'eval.db'}")
         outcome_correct = 0
         slot_correct = 0
         slot_total = 0
@@ -155,6 +161,7 @@ async def run_eval(dataset_path: Path) -> dict:
                         if slots.get("pincode") == gold.get("pincode") and slots.get("landmark"):
                             slot_correct += 1
 
+        engine.dispose()
         report = {
             "total": len(samples),
             "outcome_accuracy_pct": round(outcome_correct / len(samples) * 100, 2),

@@ -173,9 +173,9 @@ def _extract_address_fields(text: str) -> tuple[str | None, str | None, str | No
     landmark: str | None = None
     line1: str | None = None
 
-    # Landmark formats across en / hinglish / hi / ta
+    # Landmark formats across en / hinglish / hi / ta (\b fails after Indic vowel/virama signs)
     en_lm = re.search(r",?\s*(?:near|opp(?:osite)?\.?|behind|landmark[:\s]+)\s*([^,]+)", cleaned, re.I)
-    hi_lm = re.search(r",?\s*([^,]+?)\s*(?:ke\s+paas|के\s*पास|அருகில்)\b", cleaned, re.I)
+    hi_lm = re.search(r",?\s*([^,]+?)\s*(?:ke\s+paas\b|के\s*पास(?=\s|,|$)|அருகில்(?=\s|,|$))", cleaned, re.I)
     if en_lm:
         landmark = en_lm.group(1).strip(" .,-")
         line1 = cleaned[: en_lm.start()].strip(" .,-")
