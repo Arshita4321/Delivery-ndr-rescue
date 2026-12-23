@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: dellivery-ndr-rescue-api
+    env: python
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: TMS_BASE_URL
+        value: https://d2fx6o52qv8n2b.cloudfront.net
+      - key: TMS_API_KEY
+        sync: false
+      - key: LLM_API_KEY
+        sync: false
+      - key: LLM_BASE_URL
+        value: https://api.openai.com/v1
+      - key: LLM_MODEL
+        value: gpt-4o-mini
+      - key: ENABLE_EVAL_ENDPOINTS
+        value: "true"
+      - key: ENABLE_BACKGROUND_WORKER
+        value: "true"
+      - key: DATABASE_URL
+        value: sqlite:///./ndr_rescue.db
