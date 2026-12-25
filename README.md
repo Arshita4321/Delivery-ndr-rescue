@@ -75,7 +75,7 @@ Invoke-RestMethod -Method Post -Uri "https://d2fx6o52qv8n2b.cloudfront.net/v1/sa
 | Ops console & customer chat (M5) | Done / Simulated | Dashboard, filters, charts, timeline, and human takeover are live. The customer chat tab simulates WhatsApp in the browser |
 | Privacy & safety guards (M6) | Done | Masks PII before LLM calls/logs, handles `STOP` opt-out, blocks prompt injection and discount/refund promises |
 | Eval harness (G1) | Done | 300-conversation run in [Tests & Eval Harness](#tests--eval-harness): 83.33% raw (250/250 on non-Sunday days), 0 policy violations, ₹0.00/rescue in fallback mode |
-| Per-brand config (G2) | Done | `GET /api/brands` and `PUT /api/brands` |
+| Per-brand config (G2) | Partial | `GET /api/brands` and `PUT /api/brands` save tone, allowed actions, and languages; runtime enforces tone and allowed actions (not languages yet) |
 | Hosted Postgres database | Done | Connected to Neon PostgreSQL; URL normalization and `pool_pre_ping` in [backend/app/models/database.py](backend/app/models/database.py) |
 | Operator auth / login | Not built | Left out of scope for the pilot (`OPS_API_KEY` is kept in config for later) |
 | Live WhatsApp & payments | Simulated | No Meta WhatsApp API or live checkout gateway; prepaid links come from the TMS |

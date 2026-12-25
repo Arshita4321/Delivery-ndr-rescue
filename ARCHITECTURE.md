@@ -28,7 +28,7 @@ flowchart LR
 
 ### Step-by-step: what happens to one failed package?
 1. **Find the failed delivery (NDR):** The background worker checks the TMS every minute (polling) and saves new failed deliveries into our database.
-2. **Talk to the customer:** Our backend sends a friendly opening message (English by default, then automatically matches English, Hinglish, Hindi, or Tamil once the customer replies).
+2. **Talk to the customer:** Our backend sends an opening message in the shipment's preferred language (or English if none is set), then switches to English, Hinglish, Hindi, or Tamil based on the customer's reply.
 3. **Understand safely:**
    - First, simple Python safety checks run (`privacy.py`): hide phone/address before calling any AI, handle `STOP` opt-outs immediately, block trick/injection messages, and block refund/discount promises.
    - Next, the AI helper (`agent.py`) reads the message and extracts structured info (intent, date, time slot, address, pincode). If no AI key is set or the AI API is down, built-in Python rules handle it automatically.
@@ -66,8 +66,8 @@ Think of the database as 9 neat spreadsheets that stay linked together by AWB (t
 | `idempotency_records` | Every TMS update we tried to make + its unique key and result | Stops double-rescheduling when retrying after timeouts |
 | `timeline_events` | Step-by-step audit log (started, validated, write confirmed, takeover, etc.) | Lets ops see *exactly* what happened and when |
 | `sync_checkpoints` | The last TMS page number our poller finished reading | Lets polling resume cleanly without starting over |
-| `background_jobs` | Scheduled tasks: reminders, save-reconciliations, polls | Prevents sending duplicate reminders (`dedupe_key` is unique) |
-| `brand_configs` | Per-brand tone, allowed actions, and languages | Lets different D2C brands customize behavior |
+| `background_jobs` | Scheduled tasks: reminders and save-reconciliations | Prevents sending duplicate reminders (`dedupe_key` is unique) |
+| `brand_configs` | Per-brand tone, allowed actions, and languages | `tone` and `allowed_actions` are enforced at runtime; `languages` is stored but not yet enforced |
 
 ### How the tables connect (ER Diagram)
 
@@ -158,7 +158,7 @@ erDiagram
 ### Important safety constraints
 - **`ndr_events.ndr_id` is unique** — same courier event can never be imported twice.
 - **`idempotency_records.operation_key` is unique** — retries always reuse the same key.
-- **`background_jobs.dedupe_key` is unique** — a customer never receives more than one reminder.
+- **`background_jobs.dedupe_key` is unique** — a conversation never receives more than one reminder.
 - **`ON DELETE CASCADE` foreign keys** — keeps child records clean across both PostgreSQL and SQLite.
 - **Neon PostgreSQL handling:** [database.py](backend/app/models/database.py) auto-converts `postgres://` / `postgresql://` → `postgresql+psycopg://`, turns on `pool_pre_ping=True` (so idle wake-ups don't crash), and disables prepared statements automatically when using a PgBouncer pooled URL (`-pooler.`).
 
@@ -180,7 +180,8 @@ stateDiagram-v2
     WRITE_PENDING --> RTO_CONFIRMED: "Customer refused/cancelled"
     WRITE_PENDING --> OPTED_OUT: "Customer sent STOP"
     WRITE_PENDING --> HUMAN_HANDOFF: "Still uncertain"
-    AWAITING_CUSTOMER --> HUMAN_HANDOFF: "No reply / abuse / ops takeover"
+    AWAITING_CUSTOMER --> HUMAN_HANDOFF: "No reply / ops takeover"
+    AWAITING_CUSTOMER --> CLOSED: "Abuse (polite close)"
     HUMAN_HANDOFF --> AWAITING_CUSTOMER: "Resume AI"
     HUMAN_HANDOFF --> CLOSED
     RESCUED --> OPTED_OUT
@@ -198,8 +199,8 @@ stateDiagram-v2
 | `RESCUED` | Saved! Package will be re-attempted, address updated, or paid online |
 | `RTO_CONFIRMED` | Customer confirmed they don't want the package; return initiated |
 | `OPTED_OUT` | Customer texted `STOP` — never message again (permanent) |
-| `HUMAN_HANDOFF` | Paused for a human agent (no reply after 1 reminder, abuse, takeover, or save error) |
-| `CLOSED` / `FAILED` | Finished without rescue, or technical error escalated |
+| `HUMAN_HANDOFF` | Paused for a human agent (no reply after 1 reminder, ops takeover, or write failure/exhausted reconciliation) |
+| `CLOSED` / `FAILED` | Finished without rescue (including polite close on abuse), or technical error escalated |
 
 ---
 
@@ -207,7 +208,7 @@ stateDiagram-v2
 
 | Topic | What we chose | Simple explanation (why?) |
 | --- | --- | --- |
-| **Finding failed deliveries** | Polling (`GET /v1/ndr`) every 60s + optional webhook | Webhooks can drop messages silently. Checking the TMS page-by-page with a saved bookmark (`sync_checkpoints`) guarantees we never miss an order — at the tiny cost of up to 60s delay. |
+| **Finding failed deliveries** | Polling (`GET /v1/ndr`) every 60s + optional webhook | Webhooks can drop messages silently. Checking the TMS page-by-page with a saved bookmark (`sync_checkpoints`) helps avoid missing orders, at the cost of up to 60s delay. |
 | **Using AI safely** | AI only extracts info; Python makes every decision | AI is great at messy human typing ("kal shaam bhej do"), bad at obeying strict rules 100% of the time. Keeping the AI away from TMS writes prevents hallucinations, fake discounts, and bad dates. |
 | **JSON mode vs tool calling** | JSON output with rule-based fallback | Simple, cheaper, works with Groq/OpenAI/any OpenAI-compatible API, and keeps working even with **no** AI key thanks to built-in rules. |
 | **Handling flaky network saves** | `Idempotency-Key` + read-back check (`WRITE_PENDING`) | If a save times out, the TMS might have *already* saved it. Checking `GET /v1/shipments/{awb}` first prevents calling the courier twice for the same order. |
