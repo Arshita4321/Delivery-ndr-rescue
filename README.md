@@ -74,7 +74,7 @@ Invoke-RestMethod -Method Post -Uri "https://d2fx6o52qv8n2b.cloudfront.net/v1/sa
 | Idempotent write-back & timeline (M4) | Done | Every action is logged per shipment; uncertain writes stay pending until reconciled |
 | Ops console & customer chat (M5) | Done / Simulated | Dashboard, filters, charts, timeline, and human takeover are live. The customer chat tab simulates WhatsApp in the browser |
 | Privacy & safety guards (M6) | Done | Masks PII before LLM calls/logs, handles `STOP` opt-out, blocks prompt injection and discount/refund promises |
-| Eval harness (G1) | Done | [backend/eval_harness.py](backend/eval_harness.py) runs sample conversations and reports accuracy and INR cost |
+| Eval harness (G1) | Done | 300-conversation run in [Tests & Eval Harness](#tests--eval-harness): 83.33% raw (250/250 on non-Sunday days), 0 policy violations, ₹0.00/rescue in fallback mode |
 | Per-brand config (G2) | Done | `GET /api/brands` and `PUT /api/brands` |
 | Hosted Postgres database | Done | Connected to Neon PostgreSQL; URL normalization and `pool_pre_ping` in [backend/app/models/database.py](backend/app/models/database.py) |
 | Operator auth / login | Not built | Left out of scope for the pilot (`OPS_API_KEY` is kept in config for later) |
@@ -102,6 +102,23 @@ cd backend
 ```
 
 All 18 backend tests pass (`test_tms`, `test_conversation`, `test_privacy_and_state`, `test_api_e2e`).
+
+### Eval Results (300 sample conversations, rule-based fallback mode)
+
+Run on Friday, Dec 25, 2026 (`LLM_API_KEY` not set, so the fallback rules handled extraction at ₹0.00 LLM cost):
+
+| Metric | Result |
+| --- | --- |
+| Outcome accuracy (raw) | 83.33% (250/300) |
+| Non-Sunday outcome accuracy | 100% (250/250) |
+| Field accuracy | 67.11% |
+| Language accuracy | 92.33% |
+| Pincode rejection accuracy | 11/11 |
+| Policy violations | 0 |
+| Rescued shipments | 133 |
+| LLM cost per rescued shipment | ₹0.00 (fallback mode; live LLM cost is tracked per conversation via token usage when `LLM_API_KEY` is set) |
+
+Note on the 50 misses: all 50 were `reattempt` samples with `day_offset: 2` ("day after tomorrow"). Because the eval ran on a Friday (Dec 25, 2026), +2 days landed on Sunday (Dec 27, 2026), and the no-Sunday rule intentionally rejected them. Every other action scored 100% (`address_update` 55/55, `prepaid` 31/31, `rto` 26/26, `no_reply` 21/21, `close_politely` 20/20, `redirect` 18/18, `no_promise` 17/17, `opt_out` 15/15, and `reattempt` 47/47 for +1 day).
 
 ## Deployment
 
