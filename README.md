@@ -8,10 +8,11 @@ Reaches customers after failed COD deliveries across **English, Hinglish, Hindi,
 
 ## Live Demo
 
-- **Frontend (Ops Console & Simulated Chat):** _Add your deployed URL after Render deploy_
-- **Backend API Health:** _Add your deployed `/health` URL after Render deploy_
+- **Frontend (Ops Console & Simulated Chat):** https://delivery-ndr-rescue-1.onrender.com/
+- **Backend API:** https://delivery-ndr-rescue-z555.onrender.com
+- **Backend Health Check:** https://delivery-ndr-rescue-z555.onrender.com/health
 
-*(Verify both URLs in an incognito window before submitting.)*
+*(Render free tier may take ~30–60s to wake up on the first request after inactivity.)*
 
 ---
 
