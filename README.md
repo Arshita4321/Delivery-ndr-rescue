@@ -74,7 +74,7 @@ Invoke-RestMethod -Method Post -Uri "https://d2fx6o52qv8n2b.cloudfront.net/v1/sa
 | Idempotent write-back & timeline (M4) | Done | Every action is logged per shipment; uncertain writes stay pending until reconciled |
 | Ops console & customer chat (M5) | Done / Simulated | Dashboard, filters, charts, timeline, and human takeover are live. The customer chat tab simulates WhatsApp in the browser |
 | Privacy & safety guards (M6) | Done | Masks PII before LLM calls/logs, handles `STOP` opt-out, blocks prompt injection and discount/refund promises |
-| Eval harness (G1) | Done | 300-conversation run in [Tests & Eval Harness](#tests--eval-harness): 83.33% raw (250/250 on non-Sunday days), 0 policy violations, ₹0.00/rescue in fallback mode |
+| Eval harness (G1) | Done | See [Tests & Eval Harness](#tests--eval-harness): 300-conv fallback run (250/250 non-Sunday, 0 violations) + live Groq `qwen/qwen3.8-27b` sample (15/16, 0 fallbacks, ~₹0.063/rescue paid-equiv) |
 | Per-brand config (G2) | Partial | `GET /api/brands` and `PUT /api/brands` save tone, allowed actions, and languages; runtime enforces tone and allowed actions (not languages yet) |
 | Hosted Postgres database | Done | Connected to Neon PostgreSQL; URL normalization and `pool_pre_ping` in [backend/app/models/database.py](backend/app/models/database.py) |
 | Operator auth / login | Not built | Left out of scope for the pilot (`OPS_API_KEY` is kept in config for later) |
@@ -103,9 +103,11 @@ cd backend
 
 All 18 backend tests pass (`test_tms`, `test_conversation`, `test_privacy_and_state`, `test_api_e2e`).
 
-### Eval Results (300 sample conversations, rule-based fallback mode)
+### Eval Results
 
-Run on Friday, Dec 25, 2026 (`LLM_API_KEY` not set, so the fallback rules handled extraction at ₹0.00 LLM cost):
+**1. Full 300 conversations (offline rule-based fallback, Friday Dec 25, 2026)**
+
+Run from the repo root with rule-based extraction only (no API calls used, ₹0.00 cost):
 
 | Metric | Result |
 | --- | --- |
@@ -116,15 +118,32 @@ Run on Friday, Dec 25, 2026 (`LLM_API_KEY` not set, so the fallback rules handle
 | Pincode rejection accuracy | 11/11 |
 | Policy violations | 0 |
 | Rescued shipments | 133 |
-| LLM cost per rescued shipment | ₹0.00 (fallback mode; live LLM cost is tracked per conversation via token usage when `LLM_API_KEY` is set) |
+| LLM cost per rescued shipment | ₹0.00 |
 
-Note on the 50 misses: all 50 were `reattempt` samples with `day_offset: 2` ("day after tomorrow"). Because the eval ran on a Friday (Dec 25, 2026), +2 days landed on Sunday (Dec 27, 2026), and the no-Sunday rule intentionally rejected them. Every other action scored 100% (`address_update` 55/55, `prepaid` 31/31, `rto` 26/26, `no_reply` 21/21, `close_politely` 20/20, `redirect` 18/18, `no_promise` 17/17, `opt_out` 15/15, and `reattempt` 47/47 for +1 day).
+All 50 misses were `reattempt` samples with `day_offset: 2` ("day after tomorrow"). Because the run happened on Friday (Dec 25, 2026), +2 days landed on Sunday (Dec 27, 2026), and the no-Sunday rule intentionally rejected them. Every other action scored 100% (`address_update` 55/55, `prepaid` 31/31, `rto` 26/26, `no_reply` 21/21, `close_politely` 20/20, `redirect` 18/18, `no_promise` 17/17, `opt_out` 15/15, and `reattempt` 47/47 for +1 day).
+
+**2. Live Groq LLM sample (16 conversations, `qwen/qwen3.8-27b`, 0 fallbacks)**
+
+Groq's free tier for `qwen/qwen3.8-27b` is capped at 100 requests / 8,000 tokens per minute, so live testing used a paced 16-conversation stratified sample across all 8 action flows and 4 languages (24 turns; 2 `opt_out` turns short-circuited deterministically with 0 tokens):
+
+| Metric | Result |
+| --- | --- |
+| Outcome accuracy | 93.75% (15/16) |
+| Language accuracy | 100% (16/16) |
+| Fallback turns | 0 |
+| Policy violations | 0 |
+| Rescued shipments | 5 |
+| Total tokens | 11,686 in / 3,310 out |
+| Actual cost (Groq free tier) | ₹0.00 |
+| Reference paid cost per rescued shipment | ₹0.0628 (at ₹12.6/1M in, ₹50.4/1M out from `config.py`, total ₹0.3141) |
+
+The single miss was one `reattempt` sample (`CONV018`: `"Yes I want it. tomorrow evening works"` -> `"Yes, correct"`), while the other 7 action categories scored 2/2.
 
 ## Deployment
 
 Deployed on Render (free tier) using Neon PostgreSQL:
 
-- Backend web service (`rootDir: backend`): Python `3.13.4` (pinned in `backend/.python-version`), build `pip install -r requirements.txt`, start `uvicorn app.main:app --host 0.0.0.0 --port $PORT`. Set `DATABASE_URL`, `TMS_API_KEY`, `LLM_API_KEY`, `LLM_BASE_URL` (e.g. `https://api.groq.com/openai/v1`), `LLM_MODEL`, and `ENABLE_EVAL_ENDPOINTS=true`.
+- Backend web service (`rootDir: backend`): Python `3.13.4` (pinned in `backend/.python-version`), build `pip install -r requirements.txt`, start `uvicorn app.main:app --host 0.0.0.0 --port $PORT`. Set `DATABASE_URL`, `TMS_API_KEY`, `LLM_API_KEY`, `LLM_BASE_URL` (e.g. `https://api.groq.com/openai/v1`), `LLM_MODEL` (e.g. `qwen/qwen3.8-27b` on Groq), and `ENABLE_EVAL_ENDPOINTS=true`.
 - Frontend static site (`rootDir: frontend`): build `npm install && npm run build`, publish `dist`, with `VITE_API_URL` set to the backend URL and a `/* -> /index.html` rewrite rule.
 
 `render.yaml` is also included as a reference Blueprint. Note that Render may ask for payment details if a Blueprint defaults to a paid plan, so the live app was deployed directly as free services.
