@@ -22,4 +22,18 @@ services:
       - key: ENABLE_BACKGROUND_WORKER
         value: "true"
       - key: DATABASE_URL
-        value: sqlite:///./ndr_rescue.db
+        sync: false
+
+  - type: web
+    name: dellivery-ndr-rescue-ui
+    env: static
+    rootDir: frontend
+    buildCommand: npm install && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: VITE_API_URL
+        sync: false
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html

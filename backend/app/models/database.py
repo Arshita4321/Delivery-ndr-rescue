@@ -172,10 +172,31 @@ class BackgroundJob(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
 
+def _normalize_database_url(database_url: str) -> str:
+    if database_url.startswith("postgres://"):
+        return database_url.replace("postgres://", "postgresql+psycopg://", 1)
+    if database_url.startswith("postgresql://"):
+        return database_url.replace("postgresql://", "postgresql+psycopg://", 1)
+    return database_url
+
+
 def build_engine(database_url: str):
+    database_url = _normalize_database_url(database_url)
     is_sqlite = database_url.startswith("sqlite")
-    connect_args = {"check_same_thread": False} if is_sqlite else {}
-    engine = create_engine(database_url, connect_args=connect_args, future=True)
+    is_neon_pooler = "-pooler." in database_url or "pgbouncer=true" in database_url.lower()
+    if is_sqlite:
+        connect_args = {"check_same_thread": False}
+    elif is_neon_pooler:
+        # Disable client-side prepared statements when connecting via PgBouncer transaction pooling.
+        connect_args = {"prepare_threshold": None}
+    else:
+        connect_args = {}
+
+    engine_kwargs = {"connect_args": connect_args, "future": True}
+    if not is_sqlite:
+        engine_kwargs["pool_pre_ping"] = True
+
+    engine = create_engine(database_url, **engine_kwargs)
 
     if is_sqlite:
         @event.listens_for(engine, "connect")
