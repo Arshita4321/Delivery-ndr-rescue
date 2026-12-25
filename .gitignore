@@ -12,6 +12,8 @@ venv/
 
 # Database
 *.db
+*.db-shm
+*.db-wal
 *.sqlite
 *.sqlite3
 
@@ -23,3 +25,6 @@ frontend/dist/
 *.log
 .DS_Store
 Thumbs.db
+.neon
+node_modules/
+.env.local

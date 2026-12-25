@@ -183,9 +183,7 @@ async def run_eval(dataset_path: Path) -> dict:
 
 
 if __name__ == "__main__":
-    default_path = Path(
-        sys.argv[1]
-        if len(sys.argv) > 1
-        else r"C:\Users\arshi\.gemini\antigravity\brain\51cccc43-a026-422a-92f7-ded39da868a2\scratch\pilot_pack\sample_conversations.jsonl"
-    )
-    asyncio.run(run_eval(default_path))
+    if len(sys.argv) < 2:
+        print("Usage: python eval_harness.py <path-to-sample_conversations.jsonl>", file=sys.stderr)
+        raise SystemExit(2)
+    asyncio.run(run_eval(Path(sys.argv[1])))
