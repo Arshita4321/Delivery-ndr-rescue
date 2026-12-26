@@ -10,7 +10,7 @@ Built for the Dellivery Forward Deployed Engineer 5-day challenge.
 - Backend: https://delivery-ndr-rescue-z555.onrender.com
 - Health check: https://delivery-ndr-rescue-z555.onrender.com/health
 
-Note: The backend runs on Render's free tier, so the first request after it goes to sleep can take 30-60 seconds.
+Note: The backend runs on Render's free tier, so on first open after it goes to sleep you may need to wait 30-60 seconds for it to wake up and finish fetching all records.
 
 ## Tech Stack & Docs
 
